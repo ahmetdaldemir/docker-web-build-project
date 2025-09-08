@@ -95,4 +95,10 @@ npm run serve
 
 ## Lisans
 
+
+## Geliştirme
+- Suncuu baglantısı sağlanabilecek.
+- Bağlantı saglandıgında sunucudaki docker container listelenecek veya sunucuya docker contianer olusturulabilecek 
+
+
 MIT License

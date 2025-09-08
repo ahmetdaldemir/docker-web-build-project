@@ -8,6 +8,7 @@
           <span>DocFire</span>
         </div>
         <nav class="main-nav">
+          <a href="#" class="nav-link" @click="activeTab = 'logs'">Build Log</a>
           <a href="#" class="nav-link active">My Hub</a>
         </nav>
       </div>
@@ -147,15 +148,25 @@
           <div v-if="activeTab === 'logs'" class="tab-panel">
             <div class="log-container">
               <div class="log-header">
-                <h3>Build Log</h3>
+                <div class="log-title">
+                  <h3>Docker Compose Build Log</h3>
+                  <div class="log-status" :class="{ running: isRunning }">
+                    <i class="fas fa-circle"></i>
+                    <span>{{ isRunning ? 'Çalışıyor' : 'Durduruldu' }}</span>
+                  </div>
+                </div>
                 <div class="log-controls">
                   <button @click="clearLog" class="btn btn-outline btn-sm">
                     <i class="fas fa-trash"></i>
-                    Clear
+                    Temizle
                   </button>
                   <button @click="toggleAutoScroll" class="btn btn-outline btn-sm">
                     <i class="fas" :class="autoScroll ? 'fa-pause' : 'fa-play'"></i>
-                    {{ autoScroll ? 'Pause' : 'Auto' }}
+                    {{ autoScroll ? 'Durdur' : 'Otomatik' }}
+                  </button>
+                  <button @click="downloadLogs" class="btn btn-outline btn-sm">
+                    <i class="fas fa-download"></i>
+                    İndir
                   </button>
                 </div>
               </div>
@@ -170,8 +181,13 @@
                   <span class="log-content">{{ log.data }}</span>
                 </div>
                 <div v-if="logs.length === 0" class="no-logs">
-                  <i class="fas fa-info-circle"></i>
-                  <p>No logs available. Start Docker Compose.</p>
+                  <i class="fas fa-terminal"></i>
+                  <h4>Docker Compose Logları</h4>
+                  <p>Docker Compose'u başlattığınızda burada real-time logları görebilirsiniz.</p>
+                  <button @click="showComposeControls = true" class="btn btn-primary">
+                    <i class="fas fa-play"></i>
+                    Docker Compose Başlat
+                  </button>
                 </div>
               </div>
             </div>
@@ -201,7 +217,13 @@
     <!-- Docker Compose Controls (Floating) -->
     <div class="floating-controls">
       <div class="controls-header">
-        <h4>Docker Compose</h4>
+        <div class="header-info">
+          <h4>Docker Compose</h4>
+          <div class="status-indicator" :class="{ running: isRunning, stopped: !isRunning }">
+            <i class="fas fa-circle"></i>
+            <span>{{ isRunning ? 'Çalışıyor' : 'Durduruldu' }}</span>
+          </div>
+        </div>
         <button @click="showComposeControls = !showComposeControls" class="toggle-btn">
           <i class="fas" :class="showComposeControls ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
         </button>
@@ -232,6 +254,9 @@
               style="display: none"
             >
           </div>
+          <span v-if="uploadStatus" class="upload-status" :class="uploadStatus.type">
+            {{ uploadStatus.message }}
+          </span>
         </div>
         
         <div class="form-group">
@@ -251,7 +276,7 @@
             class="btn btn-primary btn-sm"
           >
             <i class="fas fa-play"></i>
-            Start
+            Start & Watch
           </button>
           <button 
             @click="stopCompose" 
@@ -261,6 +286,27 @@
             <i class="fas fa-stop"></i>
             Stop
           </button>
+        </div>
+        
+        <div class="log-preview" v-if="logs.length > 0">
+          <div class="preview-header">
+            <span>Son Loglar ({{ logs.length }})</span>
+            <button @click="activeTab = 'logs'" class="btn btn-outline btn-xs">
+              <i class="fas fa-external-link-alt"></i>
+              Tam Ekran
+            </button>
+          </div>
+          <div class="preview-logs">
+            <div 
+              v-for="(log, index) in recentLogs" 
+              :key="index"
+              class="preview-log-line"
+              :class="log.type"
+            >
+              <span class="log-time">{{ formatTime(log.timestamp) }}</span>
+              <span class="log-text">{{ log.data.substring(0, 100) }}{{ log.data.length > 100 ? '...' : '' }}</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -300,6 +346,11 @@ export default {
         email: 'ahmet@example.com',
         avatar: 'https://ui-avatars.com/api/?name=ahmetdaldemir&background=3b82f6&color=fff'
       }
+    }
+  },
+  computed: {
+    recentLogs() {
+      return this.logs.slice(-5).reverse()
     }
   },
   mounted() {
@@ -383,7 +434,18 @@ export default {
     },
     
     async startCompose() {
+      if (!this.composeFile) {
+        alert('Lütfen bir compose dosyası belirtin!')
+        return
+      }
+
       try {
+        this.logs = []
+        this.uploadStatus = {
+          type: 'info',
+          message: 'Docker Compose başlatılıyor...'
+        }
+        
         const response = await axios.post('http://localhost:3000/api/start-compose', {
           composeFile: this.composeFile,
           projectName: this.projectName
@@ -398,6 +460,16 @@ export default {
         this.isRunning = true
         this.lastUpdate = new Date().toLocaleString('tr-TR')
         
+        this.uploadStatus = {
+          type: 'success',
+          message: 'Docker Compose başlatıldı! Logları izleyin.'
+        }
+        
+        // Otomatik olarak log sekmesine geç
+        setTimeout(() => {
+          this.activeTab = 'logs'
+        }, 1000)
+        
         if (this.autoScroll) {
           this.$nextTick(() => {
             this.scrollToBottom()
@@ -410,6 +482,11 @@ export default {
           data: `\n=== HATA: ${error.response?.data?.error || error.message} ===\n`,
           timestamp: new Date().toISOString()
         })
+        
+        this.uploadStatus = {
+          type: 'error',
+          message: 'Docker Compose başlatılamadı: ' + (error.response?.data?.error || error.message)
+        }
       }
     },
     
@@ -531,6 +608,27 @@ export default {
       if (userData) {
         this.user = JSON.parse(userData)
       }
+    },
+    
+    downloadLogs() {
+      if (this.logs.length === 0) {
+        alert('İndirilecek log bulunmuyor!')
+        return
+      }
+      
+      const logContent = this.logs.map(log => 
+        `[${this.formatTime(log.timestamp)}] ${log.type.toUpperCase()}: ${log.data}`
+      ).join('\n')
+      
+      const blob = new Blob([logContent], { type: 'text/plain' })
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `docker-compose-logs-${new Date().toISOString().split('T')[0]}.txt`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      window.URL.revokeObjectURL(url)
     }
   }
 }
@@ -1003,11 +1101,37 @@ export default {
   align-items: center;
 }
 
+.log-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 .log-header h3 {
   color: #1e293b;
   margin: 0;
   font-size: 1.125rem;
   font-weight: 600;
+}
+
+.log-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.log-status.running {
+  color: #10b981;
+}
+
+.log-status:not(.running) {
+  color: #ef4444;
+}
+
+.log-status i {
+  font-size: 0.5rem;
 }
 
 .log-controls {
@@ -1065,14 +1189,28 @@ export default {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 200px;
+  height: 300px;
   color: #94a3b8;
   text-align: center;
+  padding: 2rem;
 }
 
 .no-logs i {
-  font-size: 2rem;
+  font-size: 3rem;
   margin-bottom: 1rem;
+  color: #64748b;
+}
+
+.no-logs h4 {
+  color: #1e293b;
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+}
+
+.no-logs p {
+  margin-bottom: 1.5rem;
+  max-width: 400px;
+  line-height: 1.5;
 }
 
 /* Empty State */
@@ -1110,7 +1248,7 @@ export default {
   border-radius: 12px;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
   border: 1px solid #e2e8f0;
-  min-width: 300px;
+  min-width: 350px;
   z-index: 1000;
 }
 
@@ -1122,11 +1260,37 @@ export default {
   align-items: center;
 }
 
+.header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
 .controls-header h4 {
   color: #1e293b;
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
+}
+
+.status-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.status-indicator.running {
+  color: #10b981;
+}
+
+.status-indicator.stopped {
+  color: #ef4444;
+}
+
+.status-indicator i {
+  font-size: 0.5rem;
 }
 
 .toggle-btn {
@@ -1204,6 +1368,102 @@ export default {
 .action-buttons {
   display: flex;
   gap: 0.75rem;
+}
+
+/* Log Preview */
+.log-preview {
+  margin-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 1rem;
+}
+
+.preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.preview-header span {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #374151;
+}
+
+.btn-xs {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.preview-logs {
+  max-height: 150px;
+  overflow-y: auto;
+  background: #f8fafc;
+  border-radius: 6px;
+  padding: 0.5rem;
+}
+
+.preview-log-line {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  font-family: 'SF Mono', 'Monaco', 'Inconsolata', 'Roboto Mono', monospace;
+}
+
+.log-time {
+  color: #64748b;
+  min-width: 60px;
+  flex-shrink: 0;
+}
+
+.log-text {
+  color: #374151;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preview-log-line.stdout .log-text {
+  color: #374151;
+}
+
+.preview-log-line.stderr .log-text {
+  color: #dc2626;
+}
+
+.preview-log-line.error .log-text {
+  color: #dc2626;
+  font-weight: bold;
+}
+
+.preview-log-line.info .log-text {
+  color: #2563eb;
+  font-weight: bold;
+}
+
+.upload-status {
+  font-size: 0.75rem;
+  padding: 0.5rem;
+  border-radius: 6px;
+  font-weight: 500;
+  margin-top: 0.5rem;
+  display: block;
+}
+
+.upload-status.success {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.upload-status.error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.upload-status.info {
+  background: #dbeafe;
+  color: #1e40af;
 }
 
 /* Responsive */

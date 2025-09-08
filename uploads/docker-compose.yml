@@ -1,0 +1,13 @@
+version: '3.8'
+services:
+  vue:
+    image: node:16
+    container_name: vue-crm
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - .:/app
+      - /app/node_modules
+    ports:
+      - "8080:8080"
+    command: sh -c "npm install && npm run serve"

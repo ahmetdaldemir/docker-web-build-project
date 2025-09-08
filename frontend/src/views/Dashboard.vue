@@ -4,7 +4,7 @@
     <div class="top-header">
       <div class="header-left">
         <div class="logo">
-          <i class="fab fa-docker"></i>
+          <i class="fab fa-container"></i>
           <span>DocFire</span>
         </div>
         <nav class="main-nav">

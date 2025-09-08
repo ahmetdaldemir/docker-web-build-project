@@ -5,10 +5,9 @@
       <div class="header-left">
         <div class="logo">
           <i class="fab fa-docker"></i>
-          <span>hub</span>
+          <span>DocFire</span>
         </div>
         <nav class="main-nav">
-          <a href="#" class="nav-link">Explore</a>
           <a href="#" class="nav-link active">My Hub</a>
         </nav>
       </div>

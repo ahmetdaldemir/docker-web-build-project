@@ -88,11 +88,6 @@
               <i class="fas fa-users"></i>
               <span>Collaborations</span>
             </a>
-            <a href="#" class="nav-item" @click="goToSettings">
-              <i class="fas fa-cog"></i>
-              <span>Settings</span>
-              <i class="fas fa-chevron-down"></i>
-            </a>
             <a href="#" class="nav-item">
               <i class="fas fa-credit-card"></i>
               <span>Billing</span>
